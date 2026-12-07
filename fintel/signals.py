@@ -80,8 +80,8 @@ class SignalDetector:
         signals = []
         spike_mask = rolling_vol > threshold
 
-        for date in rolling_vol[spike_mask].index:
-            vol_val = rolling_vol.loc[date]
+        spikes = rolling_vol[spike_mask]
+        for date, vol_val in zip(spikes.index, spikes.to_numpy()):
             severity = "critical" if vol_val > mean_vol + 3 * std_vol else "warning"
             sig = Signal(
                 ticker=self.ticker,
@@ -113,9 +113,13 @@ class SignalDetector:
         signals = []
         surge_mask = (self.data["Volume"] > threshold) & avg_volume.notna()
 
-        for date in self.data[surge_mask].index:
-            vol = self.data.loc[date, "Volume"]
-            avg = avg_volume.loc[date]
+        surges = self.data.loc[surge_mask, "Volume"]
+        for date, vol, avg, limit in zip(
+            surges.index,
+            surges.to_numpy(),
+            avg_volume[surge_mask].to_numpy(),
+            threshold[surge_mask].to_numpy(),
+        ):
             multiplier = vol / avg if avg > 0 else 0
             severity = "critical" if multiplier > 3.0 else "warning"
 
@@ -125,7 +129,7 @@ class SignalDetector:
                 timestamp=date,
                 severity=severity,
                 value=vol,
-                threshold=threshold.loc[date],
+                threshold=limit,
                 metadata={"multiplier": round(multiplier, 2), "avg_volume": round(avg, 0)},
             )
             signals.append(sig)
@@ -150,24 +154,29 @@ class SignalDetector:
         lower = sma - num_std * std
 
         signals = []
-        valid_idx = sma.dropna().index
+        valid = sma.notna()
 
-        for date in valid_idx:
-            price = close.loc[date]
-            if price > upper.loc[date]:
+        for date, price, sma_val, up, low in zip(
+            close.index[valid],
+            close.to_numpy()[valid],
+            sma.to_numpy()[valid],
+            upper.to_numpy()[valid],
+            lower.to_numpy()[valid],
+        ):
+            if price > up:
                 sig = Signal(
                     ticker=self.ticker, signal_type="breakout_upper",
                     timestamp=date, severity="warning",
-                    value=price, threshold=upper.loc[date],
-                    metadata={"band": "upper", "sma": round(sma.loc[date], 2)},
+                    value=price, threshold=up,
+                    metadata={"band": "upper", "sma": round(sma_val, 2)},
                 )
                 signals.append(sig)
-            elif price < lower.loc[date]:
+            elif price < low:
                 sig = Signal(
                     ticker=self.ticker, signal_type="breakout_lower",
                     timestamp=date, severity="critical",
-                    value=price, threshold=lower.loc[date],
-                    metadata={"band": "lower", "sma": round(sma.loc[date], 2)},
+                    value=price, threshold=low,
+                    metadata={"band": "lower", "sma": round(sma_val, 2)},
                 )
                 signals.append(sig)
 
@@ -186,8 +195,7 @@ class SignalDetector:
         gap_pct = ((current_open - prev_close) / prev_close * 100).dropna()
 
         signals = []
-        for date in gap_pct.index:
-            gap = gap_pct.loc[date]
+        for date, gap in zip(gap_pct.index, gap_pct.to_numpy()):
             if abs(gap) >= min_gap_pct:
                 direction = "gap_up" if gap > 0 else "gap_down"
                 severity = "critical" if abs(gap) >= 2 * min_gap_pct else "warning"
