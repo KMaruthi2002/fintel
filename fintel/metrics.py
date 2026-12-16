@@ -131,18 +131,21 @@ class MetricsEngine:
     def compute_summary(self):
         """Compute a summary dictionary of key metrics."""
         dd = self.max_drawdown()
-        latest_rsi = self.rsi().dropna()
-        latest_rsi_val = float(latest_rsi.iloc[-1]) if len(latest_rsi) > 0 else None
+        n = len(self.data)
+        latest_rsi_val = None
+        if n >= 14:
+            latest_rsi = self.rsi().dropna()
+            latest_rsi_val = float(latest_rsi.iloc[-1]) if len(latest_rsi) > 0 else None
 
         return {
             "latest_close": float(self.data["Close"].iloc[-1]),
-            "sma_20": float(self.sma(20).iloc[-1]) if len(self.data) >= 20 else None,
-            "ema_20": float(self.ema(20).iloc[-1]) if len(self.data) >= 20 else None,
+            "sma_20": float(self.sma(20).iloc[-1]) if n >= 20 else None,
+            "ema_20": float(self.ema(20).iloc[-1]) if n >= 20 else None,
             "rsi_14": latest_rsi_val,
-            "sharpe_ratio": self.sharpe_ratio(),
+            "sharpe_ratio": self.sharpe_ratio() if n >= 2 else None,
             "max_drawdown": dd["max_drawdown"],
             "max_drawdown_peak": str(dd["peak_date"].date()) if hasattr(dd["peak_date"], "date") else str(dd["peak_date"]),
             "max_drawdown_trough": str(dd["trough_date"].date()) if hasattr(dd["trough_date"], "date") else str(dd["trough_date"]),
-            "annualized_volatility": float(self.rolling_volatility(20).iloc[-1]) if len(self.data) >= 20 else None,
+            "annualized_volatility": float(self.rolling_volatility(20).iloc[-1]) if n >= 20 else None,
             "total_return": float((self.data["Close"].iloc[-1] / self.data["Close"].iloc[0]) - 1),
         }
