@@ -114,8 +114,10 @@ me.rsi(window=14)
 me.rolling_volatility(window=20)
 me.sharpe_ratio(risk_free_rate=0.02)
 me.max_drawdown()
-me.compute_summary()  # one-shot dict of every metric
+me.compute_summary()  # one-shot dict of the headline metrics
 ```
+
+`compute_summary()` returns `latest_close`, `sma_20`, `ema_20`, `rsi_14`, `sharpe_ratio`, `max_drawdown`, `max_drawdown_peak`, `max_drawdown_trough`, `annualized_volatility` and `total_return`. Its keys are not the same as the metric names used by alert rules (`rsi_14` here is `rsi` there, `annualized_volatility` is `volatility`). `MetricsEngine` needs an OHLCV DataFrame with `Open`, `High`, `Low`, `Close` and `Volume` columns.
 
 ### `AlertEngine` and `SLO` — alerting rules and reliability targets
 
@@ -127,8 +129,10 @@ print(ae.summary())
 
 slo = SLO("Min Sharpe", target_metric="sharpe_ratio", condition="above", target_value=1.0)
 result = slo.check(metrics_engine)
-# {'slo_name': ..., 'met': True/False, 'current_value': ..., 'target': ..., 'margin': ...}
+# {'slo_name': ..., 'met': True/False, 'current_value': ..., 'target': ..., 'margin': ..., 'status': 'PASS'/'FAIL'}
 ```
+
+`evaluate()` skips any rule whose metric cannot be computed from the data (for example `rsi` on fewer than 14 rows) instead of raising, so a missing alert can mean either "not triggered" or "not evaluable". `SLO.check()` raises `FintelError` in that case.
 
 Valid metric names for rules and SLOs: `rsi`, `sharpe_ratio`, `max_drawdown`, `volatility`, `sma_20`, `ema_20`, `daily_return`, `total_return`, `latest_close`.
 
@@ -171,7 +175,7 @@ print(f"Total: {len(signals)}  Critical: {len(critical)}")
 ```python
 from fintel import SLO, MetricsEngine
 
-me = MetricsEngine(portfolio_returns)
+me = MetricsEngine(portfolio_ohlcv)  # OHLCV DataFrame, same shape as yfinance output
 slos = [
     SLO("Min Sharpe",         "sharpe_ratio", "above", 1.0),
     SLO("Drawdown budget",    "max_drawdown", "above", -0.15),
@@ -227,8 +231,8 @@ except InsufficientDataError as e:
 | Item | Status |
 |---|---|
 | Stable public API | Yes (v1.0.0) |
-| Test suite | 9 groups, 30+ assertions, all error paths exercised |
-| Python versions tested | 3.8, 3.9, 3.10, 3.11, 3.12 |
+| Test suite | `pytest` in `tests/`, run in CI on every push and pull request |
+| Python versions tested in CI | 3.9, 3.12 (3.8 is the declared minimum) |
 | Active development | Yes |
 
 ### Roadmap
